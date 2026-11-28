@@ -34,8 +34,11 @@ h1{font-size:24px;margin:4px 0 8px}h2{font-size:17px;margin:0 0 9px}h3{font-size
 .msg .tip{font-size:12px;color:#c0ccdc;margin-top:6px;border-top:1px dashed #2c4258;padding-top:6px}
 .msg .spk{font-size:12px;margin-top:6px}
 .explain{background:#0c1726;border:1px solid var(--line);border-radius:12px;padding:12px;min-height:180px}
-nav{position:fixed;bottom:0;left:0;right:0;background:#0c1625ee;border-top:1px solid var(--line);display:flex;justify-content:center;gap:6px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));backdrop-filter:blur(12px);z-index:10}
-nav button{background:transparent;border:0;color:var(--muted);padding:8px 12px;border-radius:9px;font-size:12px}nav button.active{background:#203650;color:white}
+nav{position:fixed;bottom:0;left:0;right:0;background:#0c1625ee;border-top:1px solid var(--line);display:flex;justify-content:center;gap:6px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));backdrop-filter:blur(12px);z-index:10;overflow-x:auto;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav button{background:transparent;border:0;color:var(--muted);padding:8px 12px;border-radius:9px;font-size:12px;flex:0 0 auto;white-space:nowrap}nav button.active{background:#203650;color:white}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px}.chips button{background:#0c1726;border:1px solid var(--line);color:var(--muted);border-radius:20px;padding:6px 12px;font-size:12px}.chips button.on{background:#203650;color:#fff;border-color:#6595d5}
+.pronWord{font-size:19px;font-weight:800}.pronIpa{color:var(--blue);font-size:14px;font-weight:700}.pronKata{color:var(--muted);font-size:13px}.pronNote{font-size:13px;color:#c0ccdc;margin-top:4px}.pronStar.on{color:var(--yellow);border-color:var(--yellow)}
 .page{display:none}.page.active{display:block}
 .listItem{padding:10px;border:1px solid var(--line);border-radius:10px;margin:7px 0;background:#0d1827}
 .toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#243a54;padding:10px 15px;border-radius:10px;display:none;z-index:20}
@@ -178,6 +181,17 @@ nav button{background:transparent;border:0;color:var(--muted);padding:8px 12px;b
  </div>
 </section>
 
+<section id="pron" class="page">
+ <div class="tag">PRONUNCIATION &mdash; KATAKANA TRAPS</div><h1>カタカナと違う発音</h1>
+ <div class="panel">
+  <p class="muted">カタカナの読み方と実際の英語の音がちがう単語を集めました。🔊で音を聞いて、🎙️で自分の声を録音して聞き比べましょう。黙字（読まない文字）のパターンごとに分けています。発音記号はアメリカ英語です。</p>
+  <div class="row" style="margin-bottom:4px"><span class="hint" id="pronCount">覚えた 0/30</span></div>
+  <div id="pronChips" class="chips"></div>
+  <div id="pronList"></div>
+  <p class="hint">音声は端末の読み上げ機能（英語・アメリカ）を使います。インターネットやAPIキーは不要です。録音は端末内だけで処理し、どこにも送信されません。マイクが使えない場合は、そのままメッセージを表示します。</p>
+ </div>
+</section>
+
 <section id="settings" class="page">
  <div class="tag">HOW IT WORKS</div><h1>使い方と制限</h1>
  <div class="panel">
@@ -205,17 +219,19 @@ nav button{background:transparent;border:0;color:var(--muted);padding:8px 12px;b
   <h2>プライバシー</h2>
   <p>単語をタップすると、その単語が辞書API（dictionaryapi.dev）と翻訳API（MyMemory）に送信されます。</p>
   <p>字幕ファイルの処理と保存フレーズは基本的に端末内で行います。Gemini APIキーを登録してAI解説を使う場合、選択した表現と文脈がGoogleのAPIに送信されます。</p>
+  <div class="divider"></div>
+  <p class="hint">SpeakFlow English v3.9 — 発音ドリル（カタカナの罠30語）版</p>
  </div>
 </section>
 </div>
-<nav><button class="active" data-page="learn">▶ 学習</button><button data-page="add">＋ 登録</button><button data-page="review">♡ 保存表現</button><button data-page="chat">💬 英作文</button><button data-page="settings">⚙ 使い方</button></nav>
+<nav><button class="active" data-page="learn">▶ 学習</button><button data-page="add">＋ 登録</button><button data-page="review">♡ 保存表現</button><button data-page="chat">💬 英作文</button><button data-page="pron">🔊 発音</button><button data-page="settings">⚙ 使い方</button></nav>
 <div class="toast" id="toast"></div>
 <script>
 const $=id=>document.getElementById(id);
 const DB='speakflow_v2_phrases';
 let phrases=JSON.parse(localStorage.getItem(DB)||'[]'),enCues=[],jaCues=[],merged=[],active=-1,selectedText='',selectedCue=null,player=null,playerReady=false,deferred=null,currentVid='',currentTitle='',subsVid='',lock=null,loopOn=false,gloss='',rate=+(localStorage.getItem('sf_rate')||1),viewMode=localStorage.getItem('sf_mode')||'both';
 function toast(s){$('toast').textContent=s;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',2200)}
-function page(id){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===id));document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===id));if(id==='review')renderSaved();if(id==='add')refreshAddTitles();if(id==='chat')chatShowSetup()}
+function page(id){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===id));document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===id));if(id==='review')renderSaved();if(id==='add')refreshAddTitles();if(id==='chat')chatShowSetup();if(id==='pron'){pronRenderChips();pronRender()}else pronStop()}
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>page(b.dataset.page));
 function ytId(raw){try{let u=new URL(raw);if(u.hostname==='youtu.be')return u.pathname.slice(1);if(u.hostname.endsWith('youtube.com'))return u.searchParams.get('v')||u.pathname.split('/').filter(Boolean).pop()}catch{}return ''}
 function loadVideo(id,start=0,autoplay=false){
@@ -701,6 +717,126 @@ await nextDrillQ();
 $('chatNew').onclick=()=>{drillQ=null;$('chatInput').value='';chatShowSetup()};
 $('chatGoSettings').onclick=()=>page('learn');
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('install').hidden=false});$('install').onclick=async()=>{if(deferred){deferred.prompt();deferred=null}};
+/* ---- 発音ドリル（カタカナの罠30語）v3.9 ---- */
+const PRON_GROUPS=[['all','すべて'],['kn','kn・wr・gn'],['mb','-mb'],['stle','-stle・-sten・-ften'],['gh','-gh'],['ign','-ign・-gn'],['other','その他の黙字'],['sound','音の罠']];
+const PRON_WORDS=[
+{w:'know',ipa:'/noʊ/',kata:'ノウ',g:'kn',note:'kを読まない。「ノー」に近い音。'},
+{w:'write',ipa:'/raɪt/',kata:'ライト',g:'kn',note:'wを読まない。「ライト」と同じ音。'},
+{w:'wrong',ipa:'/rɔːŋ/',kata:'ロング',g:'kn',note:'wを読まない。「ロング」に近い音。'},
+{w:'knee',ipa:'/niː/',kata:'ニー',g:'kn',note:'kを読まない。「ニー」と同じ音。'},
+{w:'bomb',ipa:'/bɑːm/',kata:'ボム',g:'mb',note:'bを読まない。最後は「ボム」とmで終わる。'},
+{w:'climb',ipa:'/klaɪm/',kata:'クライム',g:'mb',note:'bを読まない。最後は「クライム」とmで終わる。'},
+{w:'comb',ipa:'/koʊm/',kata:'コーム',g:'mb',note:'bを読まない。「コウム」に近い音。'},
+{w:'thumb',ipa:'/θʌm/',kata:'サム',g:'mb',note:'bを読まない。thは舌を前歯の間に出す音。'},
+{w:'castle',ipa:'/ˈkæsəl/',kata:'キャッスル',g:'stle',note:'tを読まない。「キャッスル」ではない。'},
+{w:'listen',ipa:'/ˈlɪsən/',kata:'リッスン',g:'stle',note:'tを読まない。「リスン」に近い音。'},
+{w:'often',ipa:'/ˈɔːfən/',kata:'オフン',g:'stle',note:'tを読まない。注：アメリカでは/ˈɔːftən/と読む人もいる。'},
+{w:'whistle',ipa:'/ˈwɪsəl/',kata:'ホイッスル',g:'stle',note:'tを読まない。「ウィッスル」に近い音。'},
+{w:'night',ipa:'/naɪt/',kata:'ナイト',g:'gh',note:'ghを読まない。「ナイト」と同じ音。'},
+{w:'though',ipa:'/ðoʊ/',kata:'ゾウ',g:'gh',note:'ghを読まない。thは舌を前歯の間に出す音（有声音）。'},
+{w:'through',ipa:'/θruː/',kata:'スルー',g:'gh',note:'ghを読まない。「スルー」に近い音。'},
+{w:'high',ipa:'/haɪ/',kata:'ハイ',g:'gh',note:'ghを読まない。「ハイ」と同じ音。'},
+{w:'sign',ipa:'/saɪn/',kata:'サイン',g:'ign',note:'gを読まない。「サイン」と同じ音。'},
+{w:'design',ipa:'/dɪˈzaɪn/',kata:'デザイン',g:'ign',note:'gを読まない。アクセントは2番目の音節。'},
+{w:'foreign',ipa:'/ˈfɔːrən/',kata:'フォーリン',g:'ign',note:'gを読まない。「フォーリン」に近い音。'},
+{w:'campaign',ipa:'/kæmˈpeɪn/',kata:'キャンペーン',g:'ign',note:'gを読まない。アクセントは2番目の音節。'},
+{w:'Christmas',ipa:'/ˈkrɪsməs/',kata:'クリスマス',g:'other',note:'tを読まない。「クリスマス」のtは消える。'},
+{w:'answer',ipa:'/ˈænsər/',kata:'アンサー',g:'other',note:'wを読まない。「アンサー」に近い音。'},
+{w:'Wednesday',ipa:'/ˈwenzdeɪ/',kata:'ウェンズデー',g:'other',note:'dを読まない。「ウェンズデイ」に近い音。'},
+{w:'February',ipa:'/ˈfebruəri/',kata:'フェブラリー',g:'other',note:'最初のrが弱くなりやすい。「フェビュアリ」に近い音。'},
+{w:'receipt',ipa:'/rɪˈsiːt/',kata:'レシート',g:'other',note:'pを読まない。「レシート」に近い音。'},
+{w:'comfortable',ipa:'/ˈkʌmftəbəl/',kata:'コンフォータブル',g:'sound',note:'「コンフタブル」に近い。真ん中の母音がつぶれる。'},
+{w:'vegetable',ipa:'/ˈvedʒtəbəl/',kata:'ベジタブル',g:'sound',note:'「ベジタブル」ではない。「ヴェッジタブル」に近い。'},
+{w:'McDonald\'s',ipa:'/məkˈdɑːnəldz/',kata:'マクドナルド',g:'sound',note:'「マクドナルド」ではない。「マクダーナルズ」に近い。'},
+{w:'schedule',ipa:'/ˈskedʒuːl/',kata:'スケジュール',g:'sound',note:'アメリカでは「スケジュール」ではなく「スケジュウル」に近い。'},
+{w:'water',ipa:'/ˈwɔːtər/',kata:'ウォーター',g:'sound',note:'tが軽く弾く音になる。「ワーダー」に近い。'}
+];
+const PRON_KEY='speakflow_pron_learned';
+let pronLearned=new Set();
+try{pronLearned=new Set(JSON.parse(localStorage.getItem(PRON_KEY)||'[]'))}catch{}
+let pronFilter='all';
+let pronRec=null,pronRecWord=null,pronRecChunks=[];
+let pronRecs={};
+function pronSave(){try{localStorage.setItem(PRON_KEY,JSON.stringify([...pronLearned]))}catch{}}
+function pronCount(){$('pronCount').textContent='覚えた '+pronLearned.size+'/30'}
+function pronRefreshCard(word){
+  const card=document.querySelector('.pronCard[data-word="'+word+'"]');if(!card)return;
+  const rec=card.querySelector('.pronRec');if(rec)rec.textContent=pronRecs[word]?'🎙️ もう一度録音':'🎙️ 録音';
+  const own=card.querySelector('.pronMine');const au=card.querySelector('.pronAudio');
+  if(own&&au&&pronRecs[word]){au.src=pronRecs[word];own.style.display=''}
+}
+function pronStop(){
+  if(pronRec&&pronRec.state!=='inactive'){try{pronRec.stop()}catch{}}
+  if(pronRecWord)pronRefreshCard(pronRecWord);
+  pronRec=null;pronRecWord=null;pronRecChunks=[];
+}
+function pronRenderChips(){
+  const c=$('pronChips');c.innerHTML='';
+  PRON_GROUPS.forEach(([v,label])=>{
+    const b=document.createElement('button');b.textContent=label;if(pronFilter===v)b.className='on';
+    b.onclick=()=>{pronStop();pronFilter=v;pronRenderChips();pronRender()};
+    c.append(b);
+  });
+}
+function pronRender(){
+  const list=$('pronList');list.innerHTML='';
+  PRON_WORDS.filter(x=>pronFilter==='all'||x.g===pronFilter).forEach(x=>{
+    const d=document.createElement('div');d.className='listItem pronCard';d.dataset.word=x.w;
+    const head=document.createElement('div');head.className='row';head.style.alignItems='flex-start';
+    const info=document.createElement('div');
+    const w=document.createElement('div');w.className='pronWord';w.textContent=x.w+' ';
+    const ip=document.createElement('span');ip.className='pronIpa';ip.textContent=x.ipa;w.append(ip);info.append(w);
+    const k=document.createElement('div');k.className='pronKata';k.textContent='カタカナ：'+x.kata;info.append(k);
+    const n=document.createElement('div');n.className='pronNote';n.textContent='⚠ '+x.note;info.append(n);
+    head.append(info);
+    const star=document.createElement('button');star.className='btn secondary fit pronStar'+(pronLearned.has(x.w)?' on':'');star.textContent=pronLearned.has(x.w)?'★ 覚えた':'☆ 覚える';
+    star.onclick=()=>{
+      if(pronLearned.has(x.w))pronLearned.delete(x.w);else pronLearned.add(x.w);
+      pronSave();pronCount();
+      star.textContent=pronLearned.has(x.w)?'★ 覚えた':'☆ 覚える';star.classList.toggle('on',pronLearned.has(x.w));
+    };
+    head.append(star);d.append(head);
+    const btns=document.createElement('div');btns.className='row';btns.style.marginTop='8px';
+    const play=document.createElement('button');play.className='btn secondary fit pronPlay';play.textContent='🔊 聞く';
+    play.onclick=()=>{try{say(x.w)}catch(e){toast('音声を再生できませんでした')}};
+    const rec=document.createElement('button');rec.className='btn secondary fit pronRec';rec.textContent=pronRecs[x.w]?'🎙️ もう一度録音':'🎙️ 録音';
+    const own=document.createElement('button');own.className='btn ghost fit pronMine';own.textContent='▶ 自分の録音を聞く';own.style.display='none';
+    const au=document.createElement('audio');au.className='pronAudio';au.style.display='none';
+    if(pronRecs[x.w]){au.src=pronRecs[x.w];own.style.display=''}
+    rec.onclick=()=>pronToggleRec(x,rec,own);
+    own.onclick=()=>{if(au.src){au.currentTime=0;au.play().catch(()=>{})}};
+    btns.append(play,rec,own);d.append(btns);d.append(au);
+    list.append(d);
+  });
+  pronCount();
+}
+async function pronToggleRec(x,btn,ownBtn){
+  if(pronRecWord===x.w&&pronRec&&pronRec.state==='recording'){pronStop();return}
+  pronStop();
+  if(typeof MediaRecorder==='undefined'||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('この端末・ブラウザでは録音できません');return}
+  let stream;
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}
+  catch(e){toast('マイクが使えませんでした。ブラウザのマイク許可を確認してください');return}
+  pronRecChunks=[];
+  let mr;
+  try{mr=new MediaRecorder(stream)}catch(e){stream.getTracks().forEach(t=>{try{t.stop()}catch{}});toast('この端末・ブラウザでは録音できません');return}
+  mr.ondataavailable=e=>{if(e.data&&e.data.size)pronRecChunks.push(e.data)};
+  mr.onstop=()=>{
+    stream.getTracks().forEach(t=>{try{t.stop()}catch{}});
+    if(pronRecChunks.length){
+      try{
+        const blob=new Blob(pronRecChunks,{type:mr.mimeType||'audio/webm'});
+        if(pronRecs[x.w])URL.revokeObjectURL(pronRecs[x.w]);
+        pronRecs[x.w]=URL.createObjectURL(blob);
+      }catch(e){}
+    }
+    pronRec=null;pronRecWord=null;pronRefreshCard(x.w);
+  };
+  mr.onerror=()=>{try{stream.getTracks().forEach(t=>t.stop())}catch{};pronRec=null;pronRecWord=null;pronRefreshCard(x.w);toast('録音できませんでした')};
+  pronRec=mr;pronRecWord=x.w;
+  try{mr.start();btn.textContent='⏹ 停止'}catch(e){pronRec=null;pronRecWord=null;toast('録音できませんでした')}
+}
+pronRenderChips();pronRender();
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script>
 </body></html>
